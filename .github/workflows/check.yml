@@ -31,6 +31,6 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets --features gpui/test-support --locked -- -D warnings
       - name: Test
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets --features gpui/test-support --locked

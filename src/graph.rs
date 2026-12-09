@@ -223,7 +223,7 @@ impl FlowGraph {
             .left(px(screen_x))
             .top(px(screen_y))
             // Node box styling on the wrapper so handles align to visual edges
-            .when(show_chrome, |el: Stateful<Div>| {
+            .when(show_chrome, |el| {
                 el.bg(gpui::rgb(node_bg))
                     .border_1()
                     .border_color(gpui::rgb(node_border))
@@ -237,7 +237,7 @@ impl FlowGraph {
             } else {
                 CursorStyle::OpenHand
             })
-            .when(selected, |el: Stateful<Div>| {
+            .when(selected, |el| {
                 el.border_2().border_color(gpui::rgb(0x3b82f6))
             })
             .on_mouse_down(MouseButton::Left, {
