@@ -16,6 +16,7 @@ const ARROW_SIZE: f32 = 6.0;
 
 /// Paint all edges for the flow graph.
 pub fn paint_edges(state: &FlowState, window: &mut Window) {
+    let viewport = state.window_viewport();
     // Viewport culling bounds
     let win_size = window.viewport_size();
     let win_w = win_size.width.as_f32();
@@ -45,8 +46,8 @@ pub fn paint_edges(state: &FlowState, window: &mut Window) {
         let target_handle_pos =
             find_handle_position(target_node, &edge.target_handle, HandleType::Target);
 
-        let (sx, sy) = handle_center_from_node(source_node, source_handle_pos, &state.viewport);
-        let (tx, ty) = handle_center_from_node(target_node, target_handle_pos, &state.viewport);
+        let (sx, sy) = handle_center_from_node(source_node, source_handle_pos, &viewport);
+        let (tx, ty) = handle_center_from_node(target_node, target_handle_pos, &viewport);
 
         // Cull edges where both endpoints are off-screen
         let both_off_x =

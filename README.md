@@ -20,6 +20,10 @@ Input fields keep their text history.
 `on_connect` runs after a valid edge is added.
 The application can replace that edge with connections from its structured document.
 Observe the `FlowState` entity to receive node, selection, and viewport changes.
+`canvas_bounds` contains the graph position and size within the window.
+Pointer and path coordinates account for this position.
+Use its size for zoom and fit controls.
+The primary shortcut uses Command on macOS and Control on Windows and Linux.
 Call `cx.notify()` after application changes to that entity.
 
 Run these checks with Rust `1.100.1`:

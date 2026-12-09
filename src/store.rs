@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use gpui::{Bounds, Pixels, SharedString};
+use gpui::{Bounds, Pixels, Point, SharedString, point};
 
 use crate::types::*;
 
@@ -30,6 +30,8 @@ pub struct FlowState {
     pub edges: Vec<FlowEdge>,
     node_lookup: HashMap<NodeId, usize>,
     pub viewport: Viewport,
+    /// Current canvas bounds in window coordinates.
+    pub canvas_bounds: Bounds<Pixels>,
     pub handle_bounds: HashMap<HandleKey, ResolvedHandle>,
     // Interaction state
     pub drag_state: Option<DragState>,
@@ -60,6 +62,7 @@ impl FlowState {
             edges,
             node_lookup,
             viewport: Viewport::default(),
+            canvas_bounds: Bounds::default(),
             handle_bounds: HashMap::new(),
             drag_state: None,
             pan_drag: None,
@@ -77,6 +80,22 @@ impl FlowState {
     }
 
     /// Rebuild the node lookup index.
+    /// Converts a window pointer position to canvas coordinates.
+    pub fn local_point(&self, position: Point<Pixels>) -> Point<Pixels> {
+        point(
+            position.x - self.canvas_bounds.origin.x,
+            position.y - self.canvas_bounds.origin.y,
+        )
+    }
+    /// Returns the viewport used for painting paths in window coordinates.
+    pub fn window_viewport(&self) -> Viewport {
+        Viewport {
+            x: self.viewport.x + self.canvas_bounds.origin.x.as_f32(),
+            y: self.viewport.y + self.canvas_bounds.origin.y.as_f32(),
+            zoom: self.viewport.zoom,
+        }
+    }
+
     pub fn rebuild_lookup(&mut self) {
         self.node_lookup.clear();
         for (i, node) in self.nodes.iter().enumerate() {

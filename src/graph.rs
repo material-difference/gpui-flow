@@ -216,6 +216,9 @@ impl FlowGraph {
 
         div()
             .id(element_id)
+            .test_support()
+            .role(Role::Group)
+            .aria_label(node.label.clone())
             .absolute()
             .left(px(screen_x))
             .top(px(screen_y))
@@ -241,8 +244,8 @@ impl FlowGraph {
                 let node_id = node_id.clone();
                 let state = state.clone();
                 move |event, _window, cx| {
-                    let multi = event.modifiers.platform;
-                    let mouse_pos = event.position;
+                    let multi = primary_modifier(&event.modifiers);
+                    let mouse_pos = state.read(cx).local_point(event.position);
 
                     state.update(cx, |state, state_cx| {
                         state_cx.notify();
@@ -362,7 +365,7 @@ impl FlowGraph {
                         let node_id = node_id.clone();
                         let handle_id = handle_id.clone();
                         move |event, _window, cx| {
-                            let mouse_pos = event.position;
+                            let mouse_pos = state.read(cx).local_point(event.position);
                             state.update(cx, |state, state_cx| {
                                 state_cx.notify();
                                 // Find handle center for the from_point
@@ -568,9 +571,9 @@ impl FlowGraph {
     }
 
     /// Paint a selection box rectangle.
-    fn paint_selection_box(sel: &SelectionBox, window: &mut Window) {
-        let x = sel.start.0.min(sel.current.0);
-        let y = sel.start.1.min(sel.current.1);
+    fn paint_selection_box(sel: &SelectionBox, origin: Point<Pixels>, window: &mut Window) {
+        let x = sel.start.0.min(sel.current.0) + origin.x.as_f32();
+        let y = sel.start.1.min(sel.current.1) + origin.y.as_f32();
         let w = (sel.start.0 - sel.current.0).abs();
         let h = (sel.start.1 - sel.current.1).abs();
 
@@ -630,10 +633,16 @@ impl FlowGraph {
     }
 
     /// Paint a draft connection line from handle to mouse cursor.
-    fn paint_connection_draft(draft: &ConnectionDraft, window: &mut Window) {
+    fn paint_connection_draft(draft: &ConnectionDraft, origin: Point<Pixels>, window: &mut Window) {
         let color: Background = gpui::rgba(0x3b82f680).into();
-        let (sx, sy) = draft.from_point;
-        let (tx, ty) = draft.to_point;
+        let (sx, sy) = (
+            draft.from_point.0 + origin.x.as_f32(),
+            draft.from_point.1 + origin.y.as_f32(),
+        );
+        let (tx, ty) = (
+            draft.to_point.0 + origin.x.as_f32(),
+            draft.to_point.1 + origin.y.as_f32(),
+        );
 
         let mut builder = PathBuilder::stroke(px(2.0));
         builder.move_to(Point::new(px(sx), px(sy)));
@@ -777,6 +786,7 @@ impl Render for FlowGraph {
         let bg_color = self.bg_color;
         let grid_color = self.grid_color;
         let bg_pattern = self.bg_pattern;
+        let state_for_bounds = self.state.clone();
         let state_for_scroll = self.state.clone();
         let state_for_mouse_down = self.state.clone();
         let state_for_mouse_move = self.state.clone();
@@ -786,6 +796,9 @@ impl Render for FlowGraph {
 
         div()
             .id("flow-graph")
+            .test_support()
+            .role(Role::Group)
+            .aria_label("Workflow canvas")
             .track_focus(&self.focus_handle)
             .size_full()
             .overflow_hidden()
@@ -801,7 +814,14 @@ impl Render for FlowGraph {
             // Background grid + edge painting layer
             .child(
                 canvas(
-                    |_bounds, _window, _cx| {},
+                    move |bounds, _window, cx| {
+                        state_for_bounds.update(cx, |state, cx| {
+                            if state.canvas_bounds != bounds {
+                                state.canvas_bounds = bounds;
+                                cx.notify();
+                            }
+                        });
+                    },
                     move |bounds, _: (), window, cx| {
                         Self::paint_grid(
                             &bounds,
@@ -815,12 +835,12 @@ impl Render for FlowGraph {
 
                         // Paint draft connection line
                         if let Some(ref draft) = connecting_draft {
-                            Self::paint_connection_draft(draft, window);
+                            Self::paint_connection_draft(draft, bounds.origin, window);
                         }
 
                         // Paint selection box
                         if let Some(ref sel) = selection_box {
-                            Self::paint_selection_box(sel, window);
+                            Self::paint_selection_box(sel, bounds.origin, window);
                         }
                     },
                 )
@@ -834,7 +854,7 @@ impl Render for FlowGraph {
             // Mouse down on empty space → start panning, deselect, or edge selection
             .on_mouse_down(MouseButton::Left, {
                 move |event, _window, cx| {
-                    let mouse_pos = event.position;
+                    let mouse_pos = state_for_mouse_down.read(cx).local_point(event.position);
                     state_for_mouse_down.update(cx, |state, state_cx| {
                         state_cx.notify();
                         // If a node drag or connection was already started, skip
@@ -846,7 +866,7 @@ impl Render for FlowGraph {
                         let mx = mouse_pos.x.as_f32();
                         let my = mouse_pos.y.as_f32();
                         if let Some(edge_id) = edges::hit_test_edges(state, mx, my, 5.0) {
-                            if !event.modifiers.platform {
+                            if !primary_modifier(&event.modifiers) {
                                 for n in &mut state.nodes {
                                     n.selected = false;
                                 }
@@ -862,7 +882,7 @@ impl Render for FlowGraph {
 
                         // Shift+drag → start box selection
                         if event.modifiers.shift {
-                            if !event.modifiers.platform {
+                            if !primary_modifier(&event.modifiers) {
                                 for n in &mut state.nodes {
                                     n.selected = false;
                                 }
@@ -878,7 +898,7 @@ impl Render for FlowGraph {
                         }
 
                         // Deselect all nodes and edges
-                        if !event.modifiers.platform {
+                        if !primary_modifier(&event.modifiers) {
                             for n in &mut state.nodes {
                                 n.selected = false;
                             }
@@ -899,7 +919,7 @@ impl Render for FlowGraph {
             // Global mouse move → handle dragging, panning, or connecting
             .on_mouse_move({
                 move |event, _window, cx| {
-                    let mouse_pos = event.position;
+                    let mouse_pos = state_for_mouse_move.read(cx).local_point(event.position);
                     let mx = mouse_pos.x.as_f32();
                     let my = mouse_pos.y.as_f32();
 
@@ -1063,7 +1083,8 @@ impl Render for FlowGraph {
                     let graph_focused = focus.is_focused(window);
 
                     if graph_focused {
-                        let command = if key == "z" && event.keystroke.modifiers.platform {
+                        let command = if key == "z" && primary_modifier(&event.keystroke.modifiers)
+                        {
                             Some(if event.keystroke.modifiers.shift {
                                 GraphCommand::Redo
                             } else {
@@ -1091,7 +1112,7 @@ impl Render for FlowGraph {
 
                     // Undo the canvas history.
                     if key == "z"
-                        && event.keystroke.modifiers.platform
+                        && primary_modifier(&event.keystroke.modifiers)
                         && !event.keystroke.modifiers.shift
                     {
                         state_for_key.update(cx, |state, state_cx| {
@@ -1103,7 +1124,7 @@ impl Render for FlowGraph {
                     }
                     // Redo: Cmd+Shift+Z
                     if key == "z"
-                        && event.keystroke.modifiers.platform
+                        && primary_modifier(&event.keystroke.modifiers)
                         && event.keystroke.modifiers.shift
                     {
                         state_for_key.update(cx, |state, state_cx| {
@@ -1115,7 +1136,7 @@ impl Render for FlowGraph {
                     }
 
                     // Select all: Cmd+A
-                    if key == "a" && event.keystroke.modifiers.platform && graph_focused {
+                    if key == "a" && primary_modifier(&event.keystroke.modifiers) && graph_focused {
                         state_for_key.update(cx, |state, state_cx| {
                             state_cx.notify();
                             state.select_all();
@@ -1158,9 +1179,9 @@ impl Render for FlowGraph {
             .on_scroll({
                 move |event, _window, cx| {
                     let delta = event.delta.pixel_delta(px(20.0));
-                    let mouse_pos = event.position;
+                    let mouse_pos = state_for_scroll.read(cx).local_point(event.position);
 
-                    if event.modifiers.platform || event.modifiers.control {
+                    if primary_modifier(&event.modifiers) || event.modifiers.control {
                         // Zoom towards mouse
                         let zoom_delta = -delta.y.as_f32() * 0.01;
                         state_for_scroll.update(cx, |state, state_cx| {
@@ -1189,7 +1210,7 @@ impl Render for FlowGraph {
             // Pinch to zoom (macOS trackpad / Linux Wayland)
             .on_pinch({
                 move |event, _window, cx| {
-                    let mouse_pos = event.position;
+                    let mouse_pos = state_for_pinch.read(cx).local_point(event.position);
                     let zoom_delta = event.delta;
                     state_for_pinch.update(cx, |state, state_cx| {
                         state_cx.notify();
@@ -1205,6 +1226,14 @@ impl Render for FlowGraph {
                     cx.notify(entity_id);
                 }
             })
+    }
+}
+
+fn primary_modifier(modifiers: &Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.platform
+    } else {
+        modifiers.control
     }
 }
 
@@ -1233,6 +1262,24 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
+    #[::core::prelude::v1::test]
+    fn embedded_canvas_keeps_pointer_and_painted_edges_in_one_coordinate_system() {
+        let mut state = FlowState::new(vec![], vec![]);
+        state.canvas_bounds = Bounds::new(point(px(230.), px(140.)), size(px(500.), px(600.)));
+        state.viewport = Viewport {
+            x: 20.,
+            y: 30.,
+            zoom: 2.,
+        };
+        let position = FlowPoint::new(100., 50.);
+        let (x, y) = state.window_viewport().flow_to_screen(position);
+        assert_eq!((x, y), (450., 270.));
+        let local = state.local_point(point(px(x), px(y)));
+        let recovered = state
+            .viewport
+            .screen_to_flow(local.x.as_f32(), local.y.as_f32());
+        assert_eq!((recovered.x, recovered.y), (position.x, position.y));
+    }
     #[::core::prelude::v1::test]
     fn validation_blocks_both_edge_creation_and_host_callbacks() {
         let mut state = FlowState::new(
