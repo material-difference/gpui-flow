@@ -28,6 +28,7 @@ pub struct FlowGraph {
     is_valid_connection: Option<Rc<dyn Fn(&Connection, &FlowState) -> bool>>,
     /// Whether to show the default node wrapper chrome (bg, border, shadow, padding).
     show_node_chrome: bool,
+    show_handles: bool,
     /// Background color for the canvas (default: 0xf8f8f8).
     bg_color: u32,
     /// Dot grid color (default: 0xd4d4d4).
@@ -56,6 +57,7 @@ impl FlowGraph {
             on_connect: None,
             is_valid_connection: None,
             show_node_chrome: true,
+            show_handles: true,
             bg_color: 0xf8f8f8,
             grid_color: 0xd4d4d4,
             bg_pattern: BackgroundPattern::Dots,
@@ -94,6 +96,12 @@ impl FlowGraph {
     /// Routes canvas commands to the host's document history.
     pub fn on_command(mut self, callback: impl Fn(GraphCommand, &mut FlowState) + 'static) -> Self {
         self.command = Some(Rc::new(callback));
+        self
+    }
+
+    /// Hide the connection dots. Keep the handle positions for edge routing.
+    pub fn hide_handles(mut self) -> Self {
+        self.show_handles = false;
         self
     }
 
@@ -178,8 +186,7 @@ impl FlowGraph {
         let node_border = self.node_border_color;
         let element_id: ElementId = ElementId::Name(node.id.clone());
 
-        // Build handle dot elements (skip if not connecting to reduce overhead)
-        let handle_elements = if !node.handles.is_empty() {
+        let handle_elements = if self.show_handles && !node.handles.is_empty() {
             self.render_handles(
                 &node.handles,
                 &node.id,

@@ -447,6 +447,27 @@ mod tests {
     use gpui::{point, size};
 
     #[test]
+    fn edges_meet_the_node_border_when_handles_are_hidden() {
+        let node = FlowNode::new("step", 300., 200.)
+            .size(120., 40.)
+            .handles(vec![
+                HandleDef::target(HandlePosition::Top),
+                HandleDef::source(HandlePosition::Bottom),
+            ]);
+        let viewport = Viewport {
+            x: 57.,
+            y: 115.,
+            zoom: 0.75,
+        };
+        let layout = HandleLayout::new();
+        for (kind, y) in [(HandleType::Target, 265.), (HandleType::Source, 305.)] {
+            let (_, center, radius) = endpoint(&node, &None, kind, &viewport, &layout);
+            assert_eq!(center, (342., y));
+            assert_eq!(radius, 0.);
+        }
+    }
+
+    #[test]
     fn edge_ends_follow_the_laid_out_dots_for_both_unnamed_handles() {
         let node = FlowNode::new("step", 300., 200.).handles(vec![
             HandleDef::target(HandlePosition::Top),
